@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎯 Розыгрыш</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh; padding: 10px;
+        }
+        .container { max-width: 400px; margin: 0 auto; background: rgba(255,255,255,0.95); border-radius: 20px; padding: 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #333; margin-bottom: 10px; font-size: 24px; }
+        .top-panel { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .rules { background: #2b2b2b; color: white; padding: 12px; border-radius: 12px; font-size: 12px; max-width: 160px; }
+        .diamond { width: 24px; height: 24px; background: #FFD54F; clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); margin-right: 8px; }
+        .cost-row { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 15px 0; font-size: 14px; }
+        .cost-input { width: 50px; height: 36px; border: 2px solid #ddd; border-radius: 8px; text-align: center; font-size: 16px; }
+        .players-input { display: flex; gap: 8px; margin-bottom: 15px; }
+        .players-input input { flex: 1; height: 44px; border: 2px solid #ddd; border-radius: 8px; padding: 0 12px; font-size: 16px; }
+        .btn { height: 44px; border: none; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; transition: all 0.2s; }
+        .btn-primary { background: #4CAF50; color: white; width: 100%; }
+        .btn-danger { background: #f44336; color: white; width: 100%; }
+        .btn-game { background: #e53935; color: white; width: 100%; font-size: 18px; }
+        .players-list { background: white; border-radius: 12px; padding: 15px; max-height: 300px; overflow-y: auto; margin-bottom: 15px; border: 1px solid #eee; }
+        .player { display: flex; align-items: center; padding: 8px; border-bottom: 1px solid #eee; }
+        .player:last-child { border-bottom: none; }
+        .player.active { color: #4CAF50; font-weight: bold; }
+        .player.eliminated { color: #f44336; text-decoration: line-through; }
+        .player-num { width: 40px; font-weight: bold; }
+        .player-lives { width: 30px; text-align: center; font-weight: bold; }
+        .roll-display { text-align: center; font-size: 48px; font-weight: bold; color: #e53935; margin: 20px 0; min-height: 60px; }
+        .status { text-align: center; padding: 12px; border-radius: 8px; margin: 10px 0; font-weight: 500; }
+        .status.info { background: #2196F3; color: white; }
+        .status.success { background: #4CAF50; color: white; }
+        .status.warning { background: #FF9800; color: white; }
+        .status.error { background: #f44336; color: white; }
+        .controls { display: flex; gap: 10px; margin-bottom: 15px; }
+        .control-group { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+        .control-group input { height: 40px; border: 2px solid #ddd; border-radius: 8px; padding: 0 12px; font-size: 16px; }
+        .timer-btn { background: #2196F3; color: white; width: 100%; height: 44px; border-radius: 12px; font-size: 16px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container" id="app">
+        <div class="top-panel">
+            <h1>🎯 Розыгрыш</h1>
+            <div class="rules">
+                <div>Доп. жизнь:</div>
+                <div>1. <span id="likes-count">500 </span> лайков</div>
+                <div>2. Подписка + друг</div>
+            </div>
+        </div>
+
+        <div class="cost-row">
+            <div class="diamond"></div>
+            <span>Доп. жизнь:</span>
+            <input type="number" id="diamond-cost" class="cost-input" value="10" min="1">
+            <span>= <span id="bob-count">40</span> бобов</span>
+        </div>
+
+        <button class="timer-btn" onclick="openTimer()">⏱ Таймер</button>
+
+        <div class="players-input">
+            <input type="text" id="player-name" placeholder="Имя участника">
+            <button class="btn btn-primary" onclick="addPlayer()">Добавить</button>
+        </div>
+
+        <div class="players-list" id="players-list"></div>
+
+        <div class="controls">
+            <div class="control-group">
+                <input type="number" id="extra-life-num" placeholder="№">
+                <button class="btn" style="background: gold;" onclick="addExtraLife()">+Жизнь</button>
+            </div>
+            <div class="control-group">
+                <button class="btn btn-game" id="start-btn" onclick="startRound()">СТАРТ</button>
+                <button class="btn btn-danger" onclick="resetGame()">Новый раунд</button>
+            </div>
+        </div>
+
+        <div class="roll-display" id="roll-display"></div>
+        <div class="status info" id="status">Добавьте участников и нажмите СТАРТ</div>
+    </div>
+
+    <!-- Таймер модалка -->
+    <div id="timer-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; display: flex; align-items: center; justify-content: center;">
+        <div style="background: white; padding: 30px; border-radius: 20px; text-align: center; max-width: 300px;">
+            <h3 style="margin-bottom: 20px;">⏱ Таймер</h3>
+            <input type="text" id="timer-input" style="width: 120px; height: 50px; font-size: 24px; text-align: center; border: 2px solid #ddd; border-radius: 10px; margin-bottom: 20px;" placeholder="00:05:00" value="00:05:00">
+            <div id="timer-display" style="font-size: 48px; font-weight: bold; color: #e53935; margin: 20px 0; font-family: monospace;">00:00:00</div>
+            <div style="display: flex; gap: 10px; justify-content: center;">
+                <button id="timer-start" style="width: 70px; height: 50px; background: #4CAF50; color: white; border: none; border-radius: 10px; font-size: 18px;" onclick="timerStart()">▶</button>
+                <button id="timer-pause" style="width: 70px; height: 50px; background: #FF9800; color: white; border: none; border-radius: 10px; font-size: 18px;" onclick="timerPause()">⏸</button>
+                <button onclick="closeTimer()" style="width: 70px; height: 50px; background: #f44336; color: white; border: none; border-radius: 10px; font-size: 18px;">✕</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Telegram Web App init
+        Telegram.WebApp.ready();
+        Telegram.WebApp.expand();
+
+        let players = [];
+        let gameActive = false;
+        let rolling = false;
+        let timerInterval = null;
+        let timerSeconds = 0;
+        let timerRunning = false;
+
+        // Инициализация
+        document.getElementById('diamond-cost').addEventListener('input', updateBobs);
+        document.getElementById('likes-count').textContent = document.querySelector('#likes-count').textContent;
+
+        function updateBobs() {
+            const diamonds = parseInt(document.getElementById('diamond-cost').value) || 0;
+            document.getElementById('bob-count').textContent = diamonds * 4;
+        }
+
+        function addPlayer() {
+            const name = document.getElementById('player-name').value.trim();
+            if (!name) return setStatus('Введите имя!', 'error');
+            
+            const num = players.length + 1;
+            players.push({num, name, lives: 1, active: true, reserve: 0});
+            document.getElementById('player-name').value = '';
+            updatePlayersList();
+            setStatus(`Добавлен: ${name} (№${num})`, 'info');
+        }
+
+        function updatePlayersList() {
+            const list = document.getElementById('players-list');
+            list.innerHTML = '';
+            const sorted = players.sort((a,b) => !a.active || a.lives <= 0 ? 1 : -1);
+            
+            sorted.forEach(p => {
+                const div = document.createElement('div');
+                div.className = `player ${p.active && p.lives > 0 ? 'active' : 'eliminated'}`;
+                div.innerHTML = `
+                    <span class="player-num">№${p.num}</span>
+                    <span>${p.name}</span>
+                    <span class="player-lives">${p.lives}</span>
+                    <span>${p.reserve}</span>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function addExtraLife() {
+            const num = parseInt(document.getElementById('extra-life-num').value);
+            if (!num) return setStatus('Введите номер!', 'error');
+            
+            const player = players.find(p => p.num === num);
+            if (!player) return setStatus('Игрок не найден!', 'error');
+            if (!player.active || player.lives <= 0) return setStatus('Игрок выбыл!', 'error');
+            
+            player.lives++;
+            document.getElementById('extra-life-num').value = '';
+            updatePlayersList();
+            setStatus(`№${num} получил жизнь!`, 'success');
+        }
+
+        function startRound() {
+            const active = players.filter(p => p.active && p.lives > 0);
+            if (active.length < 2) return setStatus('Нужно 2+ игрока!', 'error');
+            
+            gameActive = true;
+            rolling = true;
+            document.getElementById('start-btn').disabled = true;
+            document.getElementById('start-btn').textContent = 'Розыгрыш...';
+            setStatus('Перебор номеров...', 'warning');
+            
+            animateRoll();
+        }
+
+        function animateRoll() {
+            const active = players.filter(p => p.active && p.lives > 0);
+            if (!active.length) return endRoll();
+            
+            const player = active[Math.floor(Math.random() * active.length)];
+            document.getElementById('roll-display').textContent = `№${player.num}`;
+            
+            if (rolling) {
+                setTimeout(animateRoll, 100);
+            } else {
+                endRoll();
+            }
+        }
+
+        let rollTimeout;
+        function endRoll() {
+            rolling = false;
+            clearTimeout(rollTimeout);
+            rollTimeout = setTimeout(() => {
+                document.getElementById('roll-display').textContent = '';
+                rollResult();
+            }, 500);
+        }
+
+        function rollResult() {
+            const active = players.filter(p => p.active && p.lives > 0);
+            if (active.length <= 1) return endGame();
+            
+            const player = active[Math.floor(Math.random() * active.length)];
+            
+            if (confirm(`Ваш номер выпал!\n\nУчастник: ${player.name}\n№${player.num}\n\nОстаться в игре?`)) {
+                setStatus(`№${player.num} (${player.name}) остался!`, 'success');
+            } else {
+                player.lives--;
+                if (player.lives > 0) {
+                    setStatus(`№${player.num}: осталось ${player.lives} жизней`, 'warning');
+                } else {
+                    player.active = false;
+                    setStatus(`№${player.num} (${player.name}) выбыл!`, 'error');
+                }
+                updatePlayersList();
+            }
+            
+            document.getElementById('start-btn').disabled = false;
+            document.getElementById('start-btn').textContent = 'СТАРТ';
+            gameActive = false;
+            
+            const remaining = players.filter(p => p.active && p.lives > 0);
+            if (remaining.length <= 1) endGame();
+        }
+
+        function endGame() {
+            const winner = players.find(p => p.active && p.lives > 0);
+            if (winner) {
+                alert(`🏆 Победитель!\n\n${winner.name}\n№${winner.num}`);
+                setStatus(`Победитель: ${winner.name} (№${winner.num})`, 'success');
+            }
+        }
+
+        function resetGame() {
+            players = [];
+            updatePlayersList();
+            document.getElementById('start-btn').disabled = false;
+            document.getElementById('start-btn').textContent = 'СТАРТ';
+            document.getElementById('roll-display').textContent = '';
+            setStatus('Новый раунд!', 'info');
+        }
+
+        function setStatus(text, type) {
+            const status = document.getElementById('status');
+            status.textContent = text;
+            status.className = `status ${type}`;
+        }
+
+        // Таймер
+        function openTimer() {
+            document.getElementById('timer-modal').style.display = 'flex';
+        }
+
+        function closeTimer() {
+            document.getElementById('timer-modal').style.display = 'none';
+            if (timerInterval) clearInterval(timerInterval);
+        }
+
+        function timerStart() {
+            const timeStr = document.getElementById('timer-input').value;
+            const parts = timeStr.split(':').map(Number);
+            timerSeconds = parts[0]*3600 + parts[1]*60 + parts[2];
+            if (timerSeconds <= 0) return;
+            
+            timerRunning = true;
+            document.getElementById('timer-start').disabled = true;
+            document.getElementById('timer-pause').disabled = false;
+            document.getElementById('timer-pause').textContent = '⏸';
+            updateTimerDisplay();
+        }
+
+        function timerPause() {
+            if (timerRunning) {
+                timerRunning = false;
+                document.getElementById('timer-pause').textContent = '▶';
+            } else if (timerSeconds > 0) {
+                timerRunning = true;
+                document.getElementById('timer-pause').textContent = '⏸';
+                updateTimerDisplay();
+            }
+        }
+
+        function updateTimerDisplay() {
+            if (timerRunning && timerSeconds > 0) {
+                timerSeconds--;
+                const h = Math.floor(timerSeconds / 3600);
+                const m = Math.floor((timerSeconds % 3600) / 60);
+                const s = timerSeconds % 60;
+                document.getElementById('timer-display').textContent = 
+                    `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+                timerInterval = setTimeout(updateTimerDisplay, 1000);
+            } else if (timerSeconds <= 0 && timerRunning) {
+                alert('⏰ Время вышло!');
+                timerRunning = false;
+            }
+        }
+
+        // Enter для добавления игроков
+        document.getElementById('player-name').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') addPlayer();
+        });
+    </script>
+</body>
+</html>
